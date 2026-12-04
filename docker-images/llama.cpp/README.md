@@ -1,8 +1,16 @@
-# Llama.cpp examples
+# llama.cpp LLM API
 
-| Image | Description | README |
-|-------|-------------|--------|
-| `base` | Llama.cpp image adapted for Dispersed (`SSH_PUBKEY` passthrough) | [README](base/README.md) |
-| `basic_auth` | The same as base but with basic auth and an nginx proxy (`SSH_PUBKEY` passthrough) | [README](basic_auth/README.md) |
-| `preload` | The same as basic_auth but with provision for preloading models into the image (`SSH_PUBKEY` passthrough) | [README](preload/README.md) |
-| `access_code` | The same as preload but gets a container access code from Dispersed to do basic auth (`SSH_PUBKEY` passthrough) | [README](access_code/README.md) |
+Choose how to supply the GGUF weights:
+
+* **Download on first start:** Run `dispersednetwork/llama-cpp:latest` directly.
+  Set `LLAMA_ARG_HF_REPO` to a model and quantization, for example
+  `ggml-org/Qwen3-1.7B-GGUF:Q4_K_M`. No custom build is needed.
+* **Bundle weights for cold starts:** Place a model `.gguf` in `models/` or one
+  immediate subdirectory, alongside any required companion files. Run
+  `docker build --platform linux/amd64 -t compute-llama .` from this directory.
+  The server reads `/opt/llama-cpp/models` without a startup download or `LLAMA_ARG_HF_REPO`.
+
+Both options serve HTTPS through Caddy on port `8888`. Set `CONTAINER_ACCESS_TOKEN`
+at runtime. Send `Authorization: Bearer <token>` or use HTTP Basic authentication
+with username `dispersed` and the token as password. For optional SSH on port `22`,
+supply your public key in `SSH_PUBKEY` and connect as `dispersed`.

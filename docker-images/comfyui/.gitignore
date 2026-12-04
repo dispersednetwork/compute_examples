@@ -1,4 +1,5 @@
-# exclude content of models, it's too big for version control
 models/*
-workflows/*
+custom_nodes/*
 extensions/*
+workflows/*
+!*/.gitkeep

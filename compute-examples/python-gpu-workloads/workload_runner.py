@@ -39,10 +39,11 @@ def run_persistent_workload(
     default_job: Union[str, Path],
     verify_pytorch: bool = False,
     extra_env: dict = None,
-) -> None:
+) -> list[str]:
     """
     Full lifecycle for a persistent GPU workload:
       arg parse → validate → create job → poll → SSH → run benchmark → upload results.
+    Returns the SSH command for fetching artifacts before the job stops at exit.
 
     Args:
         benchmark_code:  Python source sent over SSH stdin to the remote GPU node.
@@ -55,15 +56,18 @@ def run_persistent_workload(
     parser.add_argument("--job-file",    default=str(default_job), help="Path to job JSON file")
     parser.add_argument("--no-stop",     action="store_true",      help="Don't stop the job on exit")
     parser.add_argument("--private-key", default=_DEFAULT_KEY,     help="Path to SSH private key")
+    parser.add_argument("--setup-timeout", type=int, default=1800, help="Seconds to wait for dataset sync and initialization")
     args = parser.parse_args()
+    if args.setup_timeout <= 0:
+        parser.error("--setup-timeout must be positive")
 
     job_file     = Path(args.job_file)
     private_key  = args.private_key
     stop_on_exit = not args.no_stop
 
     if not job_file.exists():                die(f"Job file not found: {job_file}")
-    if not os.environ.get("ZER_PUBLIC_KEY"): die("ZER_PUBLIC_KEY is not set")
-    if not os.environ.get("ZER_SECRET_KEY"): die("ZER_SECRET_KEY is not set")
+    if not os.environ.get("DISPERSED_PUBLIC_KEY"): die("DISPERSED_PUBLIC_KEY is not set")
+    if not os.environ.get("DISPERSED_SECRET_KEY"): die("DISPERSED_SECRET_KEY is not set")
     if not Path(private_key).exists():       die(f"Private key not found: {private_key}")
 
     log(f"Creating job from {job_file} …")
@@ -76,15 +80,23 @@ def run_persistent_workload(
         if val:
             params[field] = val
 
+    container_env = params.setdefault("env", {})
+    if os.environ.get("S3_SYNC_BUCKET"):
+        container_env["S3_BUCKET"] = os.environ["S3_SYNC_BUCKET"]
+        for name in ("S3_MOUNT_PATH", "S3_SYNC_OPTS", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
+                     "AWS_SESSION_TOKEN", "AWS_DEFAULT_REGION"):
+            if os.environ.get(name):
+                container_env[name] = os.environ[name]
+    if os.environ.get("INIT_SCRIPT"):
+        container_env["INIT_SCRIPT"] = os.environ["INIT_SCRIPT"]
     if extra_env:
-        params.setdefault("env", {}).update(extra_env)
+        container_env.update(extra_env)
 
     response = api.create_job(job_data)
-    print(json.dumps(response, indent=2))
 
     job_id = response.get("uuid") or response.get("data", {}).get("uuid")
     if not job_id:
-        die(f"Could not extract job UUID from response: {response}")
+        die("Job creation returned no job UUID")
     log(f"Job created: {job_id}")
 
     def cleanup():
@@ -158,6 +170,19 @@ def run_persistent_workload(
         time.sleep(5)
         ssh_wait += 5
     log("SSH is ready.")
+    ssh = ssh_cmd(ssh_host, ssh_port, private_key)
+    log(f"Waiting for container setup (timeout: {args.setup_timeout}s) …")
+    wait_ready = 'while [ ! -f "$XDG_RUNTIME_DIR/gpu-workload-ready" ]; do sleep 1; done'
+    if not (container_env.get("S3_BUCKET") or container_env.get("INIT_SCRIPT")):
+        # Older/custom images without setup have no readiness marker. For the
+        # current image, also wait for startup work configured in its Dockerfile.
+        wait_ready = "test ! -f /opt/gpu-workloads/supervise_ssh.py || " + wait_ready
+    try:
+        subprocess.run(ssh + [wait_ready], check=True, timeout=args.setup_timeout)
+    except subprocess.TimeoutExpired:
+        die("Container setup timed out. Check the job logs and persistent image version.")
+    except subprocess.CalledProcessError:
+        die("Container setup failed or SSH disconnected. Check the job logs.")
 
     gpu_name = ssh_capture(
         ssh_host, ssh_port, private_key,
@@ -184,3 +209,4 @@ def run_persistent_workload(
     log("━" * 64)
 
     upload_results_to_s3(bench_output, job_id, gpu_name, workload_name)
+    return ssh

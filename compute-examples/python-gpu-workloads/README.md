@@ -1,6 +1,6 @@
 # Dispersed Compute — GPU Workload Test Harness
 
-GPU benchmark scripts and batch job runners built on the [Dispersed Compute API](https://otoyinc.mintlify.app). Supports three modes: persistent SSH-based benchmarks, baked-in batch jobs, and a generic S3 script runner that lets you upload any Python script and run it on a GPU node with results returned to your terminal.
+GPU benchmark scripts and batch job runners built on the [Dispersed Compute API](https://docs.dispersed.com). Supports three modes: persistent SSH-based benchmarks, baked-in batch jobs, and a generic S3 script runner that lets you upload any Python script and run it on a GPU node with results returned to your terminal.
 
 ---
 
@@ -72,7 +72,7 @@ GPU benchmark scripts and batch job runners built on the [Dispersed Compute API]
 
 ## Step 1 — Get Dispersed API credentials
 
-Log in to the [Dispersed Console](https://console.dispersed.com/) and create an API key — see the [API key docs](https://otoyinc.mintlify.app/api-key) for step-by-step instructions.
+Log in to the [Dispersed Console](https://console.dispersed.com/) and create an API key — see the [API key docs](https://docs.dispersed.com/api-key) for step-by-step instructions.
 
 You will receive a **Public Key** (`pk_…`) and a **Secret Key** (`sk_…`). Keep these — you will add them to `.env` in Step 5.
 
@@ -144,8 +144,8 @@ Open `.env` and fill in every value:
 
 ```bash
 # ── Dispersed API (https://console.dispersed.com/) ────────────────────────────
-ZER_PUBLIC_KEY=pk_...
-ZER_SECRET_KEY=sk_...
+DISPERSED_PUBLIC_KEY=pk_...
+DISPERSED_SECRET_KEY=sk_...
 
 # ── Docker registry ────────────────────────────────────────────────────────────
 DISPERSED_REGISTRY_HOST=registry.gitlab.com
@@ -393,10 +393,11 @@ python3 test_gpu_workload_4.py
 python test_gpu_workload_4.py
 ```
 
-Requires 13+ GB VRAM and `GITLAB_TOKEN` to be set. Trains a small GPT-style transformer on synthetic data for 500 steps, then:
-- Saves a model checkpoint (~200 MB)
-- Uploads it to the GitLab Package Registry
-- Registers it in the GitLab Model Registry (MLflow-compatible)
+Requires 13+ GB VRAM. Trains a small GPT-style transformer on synthetic data for 500 steps and saves a checkpoint on the node. With `GITLAB_TOKEN` and `GITLAB_PROJECT_ID` set locally, the client:
+- Fetches the checkpoint over SSH into a temporary file. Allow enough local disk space for the checkpoint.
+- Uploads it to the GitLab Package Registry and registers the model and its artifact in the Model Registry.
+
+The GitLab token stays on the client. Without it, the training benchmark still runs.
 
 Results are viewable at `https://gitlab.com/<GITLAB_NAMESPACE>/-/ml/models`.
 
@@ -455,6 +456,7 @@ What happens:
 |------|-------------|
 | `--job-file PATH` | Use a custom job JSON file instead of the default |
 | `--private-key PATH` | Path to SSH private key (default: `dispersed-key`) |
+| `--setup-timeout SECONDS` | Wait for persistent image setup after SSH connects (default: `1800`) |
 | `--no-stop` | Keep the job running after the benchmark finishes |
 
 ---
@@ -482,12 +484,12 @@ The upload uses `boto3` (pre-installed in the image via `requirements.txt`). If 
 
 ## Optional — S3 data sync at startup
 
-If `S3_BUCKET` is set, the container entrypoint also syncs that bucket to a local directory (`/mnt/s3` by default) when it starts, using `aws s3 sync`. This makes your datasets or model weights available on the node before your workload runs.
+For persistent workloads, set `S3_SYNC_BUCKET` in `.env` to sync a dataset before benchmarking. The runner passes it to the container as `S3_BUCKET`, along with the sync options and configured AWS credentials (including `AWS_SESSION_TOKEN` for temporary credentials). Use credentials scoped to the dataset. Setting only `S3_BUCKET` locally enables results upload without sending those credentials to the node.
 
 ```bash
-S3_BUCKET=my-dataset-bucket
-S3_MOUNT_PATH=/mnt/s3           # local destination inside the container
-S3_SYNC_OPTS=--exclude "*.tmp"  # optional extra flags
+S3_SYNC_BUCKET=my-dataset-bucket
+S3_MOUNT_PATH=/home/dispersed/.local/share/s3  # local destination inside the container
+S3_SYNC_OPTS='--exclude *.tmp'                 # optional extra flags (whitespace-separated, no inner quotes)
 AWS_ACCESS_KEY_ID=AKIA...
 AWS_SECRET_ACCESS_KEY=...
 AWS_DEFAULT_REGION=us-east-1
@@ -503,7 +505,7 @@ Run arbitrary setup commands inside the container before your workload starts �
 INIT_SCRIPT="pip install transformers && huggingface-cli download gpt2"
 ```
 
-The script runs as `duser` after the S3 sync but before the job becomes available for SSH.
+The runner passes `INIT_SCRIPT` from `.env` to the persistent job. It runs as `dispersed` after dataset sync. If either step fails, startup fails. Rebuild the persistent image before using the readiness check with these options.
 
 ---
 
@@ -548,23 +550,23 @@ Key fields:
 
 ### `docker/Dockerfile`
 
-Extends `dispersednetwork/pytorch-pytorch:2.7.1-cuda12.8-cudnn9-runtime` (CUDA 12.8, PyTorch 2.7.1, openssh-server, duser account). Installs Python packages from `requirements.txt` and sets `entrypoint.sh` as the container entrypoint. Used by persistent workloads 1–4.
+Extends `dispersednetwork/pytorch-pytorch:2.7.1-cuda12.8-cudnn9-runtime` (CUDA 12.8, PyTorch 2.7.1, Dispersed Recipe Standard 1.0 with rootless SSH and `dispersed` account). Installs Python packages from `requirements.txt` and sets `/opt/gpu-workloads/entrypoint.sh` as the container `CMD` while keeping the base entrypoint. Used by persistent workloads 1–4.
 
 ### `docker/entrypoint.sh`
 
-Runs as `duser` on container startup:
-1. If `SSH_PUBKEY` is set → regenerates SSH host keys, starts `sshd`, writes `authorized_keys`
-2. If `S3_BUCKET` is set → runs `aws s3 sync s3://<S3_BUCKET> <S3_MOUNT_PATH>`
-3. If `INIT_SCRIPT` is set → runs it with `bash -c`
-4. Waits indefinitely (keeping `sshd` alive)
+Runs as `dispersed` after the base entrypoint configures XDG directories and starts rootless `sshd` (when `SSH_PUBKEY` is set):
+1. If `S3_BUCKET` is set → runs `aws s3 sync s3://<S3_BUCKET> <S3_MOUNT_PATH>` (default `${XDG_DATA_HOME}/s3`)
+2. If `INIT_SCRIPT` is set → runs it with `bash -c`
+3. Writes `gpu-workload-ready` in `XDG_RUNTIME_DIR` after setup succeeds. The runner waits for this marker before starting the benchmark.
+4. Exits with an error if requested `sshd` stops; otherwise idles until stopped.
 
 ### `docker/Dockerfile.batch`
 
-Same base image as `Dockerfile` but uses `entrypoint-batch.sh` and bakes `batch-benchmark.py` into `/app/benchmark.py`. No SSH server. Used by `test-batch-1.py`.
+Same base image as `Dockerfile` but uses `/opt/gpu-workloads/entrypoint-batch.sh` as `CMD` and bakes `batch-benchmark.py` into `/opt/gpu-workloads/benchmark.py`. Used by `test-batch-1.py`.
 
 ### `docker/entrypoint-batch.sh`
 
-Runs `python3 /app/benchmark.py` and exits with its exit code. The Dispersed platform marks the job `COMPLETED` on exit 0 or `FAILED` on non-zero.
+Runs `python3 /opt/gpu-workloads/benchmark.py` and exits with its exit code. The Dispersed platform marks the job `COMPLETED` on exit 0 or `FAILED` on non-zero.
 
 ### `docker/batch-benchmark.py`
 

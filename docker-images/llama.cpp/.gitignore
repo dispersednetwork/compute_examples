@@ -1,0 +1,4 @@
+# Exclude local model weights from version control
+/models/*
+*/models/*
+!/models/put_models_here.txt

@@ -4,12 +4,14 @@ Examples and Docker images for running workloads on [Dispersed Compute](https://
 
 ## Docker images
 
+These examples extend official [Dispersed Recipe Standard 1.0](https://docs.dispersed.com/service-consumers/recipe-standard) images.
+
 | Image | Description | README |
 |-------|-------------|--------|
-| `docker-images/base/` | Minimal SSH server base image (`duser` account) | [README](docker-images/base/README.md) |
-| `docker-images/comfyui/` | Extensible ComfyUI image with model/extension/workflow volume mounts | [README](docker-images/comfyui/README.md) |
-| `docker-images/unsloth/` | Unsloth LLM fine-tuning image adapted for Dispersed (`SSH_PUBKEY` passthrough) | [README](docker-images/unsloth/README.md) |
-| `docker-images/llama.cpp/` | Llama.cpp images adapted for Dispersed (`SSH_PUBKEY` passthrough) | [README](docker-images/llama.cpp/README.md) |
+| `docker-images/base/` | Basic OS and CLI tools with key-only SSH | [README](docker-images/base/README.md) |
+| `docker-images/web-app/` | Python HTTP server behind Caddy with authenticated HTTPS | [README](docker-images/web-app/README.md) |
+| `docker-images/comfyui/` | ComfyUI with bundled models, custom nodes, and workflows | [README](docker-images/comfyui/README.md) |
+| `docker-images/llama.cpp/` | llama.cpp LLM API with bundled GGUF weights | [README](docker-images/llama.cpp/README.md) |
 
 ## Compute examples
 

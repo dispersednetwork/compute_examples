@@ -16,9 +16,9 @@ import requests
 # Configuration
 # RECOMMENDED: Use a secrets manager (AWS Secrets Manager, HashiCorp Vault, etc.)
 # ALTERNATIVE: Use environment variables (less secure, but better than hardcoding)
-PUBLIC_KEY = os.environ.get("ZER_PUBLIC_KEY", "")
-SECRET_KEY = os.environ.get("ZER_SECRET_KEY", "")
-BASE_URL = os.environ.get("ZER_API_BASE_URL", "https://api.compute.x.io")
+PUBLIC_KEY = os.environ.get("DISPERSED_PUBLIC_KEY", "")
+SECRET_KEY = os.environ.get("DISPERSED_SECRET_KEY", "")
+BASE_URL = os.environ.get("DISPERSED_API_BASE_URL", "https://api.dispersed.com")
 
 
 def canonicalize_json(value: Any) -> Any:
@@ -329,7 +329,7 @@ def stop_job(job_id: str) -> dict[str, Any]:
 POLL_INTERVAL = 15
 MAX_WAIT      = 600
 SSH_TIMEOUT   = 120
-SSH_USER      = "duser"
+SSH_USER      = "dispersed"
 
 
 def log(msg: str) -> None:
@@ -346,6 +346,8 @@ def ssh_cmd(host: str, port: int, key: str) -> list[str]:
         "ssh",
         "-o", "StrictHostKeyChecking=no",
         "-o", "ConnectTimeout=10",
+        "-o", "ServerAliveInterval=30",
+        "-o", "ServerAliveCountMax=3",
         "-o", "BatchMode=yes",
         "-i", key,
         "-p", str(port),
