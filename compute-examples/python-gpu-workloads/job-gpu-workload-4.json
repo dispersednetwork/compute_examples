@@ -28,11 +28,7 @@
                 8080
             ],
             "env": {
-                "CUDA_VISIBLE_DEVICES": "0",
-                "GITLAB_TOKEN": "",
-                "GITLAB_PROJECT_ID": "",
-                "GITLAB_HOST": "",
-                "GITLAB_NAMESPACE": ""
+                "CUDA_VISIBLE_DEVICES": "0"
             },
             "volumes": []
         }

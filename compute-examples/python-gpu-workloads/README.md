@@ -487,7 +487,7 @@ If `S3_BUCKET` is set, the container startup script also syncs that bucket to a 
 ```bash
 S3_BUCKET=my-dataset-bucket
 S3_MOUNT_PATH=/home/dispersed/.local/share/s3  # local destination inside the container
-S3_SYNC_OPTS=--exclude "*.tmp"                 # optional extra flags
+S3_SYNC_OPTS='--exclude *.tmp'                 # optional extra flags (whitespace-separated, no inner quotes)
 AWS_ACCESS_KEY_ID=AKIA...
 AWS_SECRET_ACCESS_KEY=...
 AWS_DEFAULT_REGION=us-east-1

@@ -6,7 +6,7 @@ generate_caddyfile 127.0.0.1:8080 || exit 1
 
 : "${LLAMA_ARG_MODELS_DIR:=/opt/llama-cpp/models}"
 if [[ ! -d "${LLAMA_ARG_MODELS_DIR}" ]] ||
-    [[ -z "$(find "${LLAMA_ARG_MODELS_DIR}" -type f -name '*.gguf' -print -quit)" ]]; then
+    [[ -z "$(find -L "${LLAMA_ARG_MODELS_DIR}" -type f -name '*.gguf' -print -quit)" ]]; then
     echo "Expected at least one .gguf file in ${LLAMA_ARG_MODELS_DIR}. Add models before building." >&2
     exit 1
 fi

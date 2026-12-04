@@ -13,6 +13,7 @@ Usage:
     python3 test_gpu_workload_4.py [--job-file PATH] [--no-stop] [--private-key PATH]
 """
 
+import json
 import os
 from pathlib import Path
 from workload_runner import run_persistent_workload
@@ -23,10 +24,10 @@ import urllib.request, urllib.error
 import torch.nn as nn
 import torch.nn.functional as F
 
-GITLAB_TOKEN      = os.environ.get("GITLAB_TOKEN", "")
-GITLAB_PROJECT_ID = os.environ.get("GITLAB_PROJECT_ID", "")
-GITLAB_HOST       = os.environ.get("GITLAB_HOST", "gitlab.com")
-GITLAB_NAMESPACE  = os.environ.get("GITLAB_NAMESPACE", "")
+GITLAB_TOKEN      = globals().get("GITLAB_TOKEN") or os.environ.get("GITLAB_TOKEN", "")
+GITLAB_PROJECT_ID = globals().get("GITLAB_PROJECT_ID") or os.environ.get("GITLAB_PROJECT_ID", "")
+GITLAB_HOST       = globals().get("GITLAB_HOST") or os.environ.get("GITLAB_HOST") or "gitlab.com"
+GITLAB_NAMESPACE  = globals().get("GITLAB_NAMESPACE") or os.environ.get("GITLAB_NAMESPACE", "")
 GITLAB_API        = f"https://{GITLAB_HOST}/api/v4"
 MODEL_NAME        = "gpt-benchmark"
 
@@ -258,15 +259,17 @@ print(f"  Model registry: https://gitlab.com/{GITLAB_NAMESPACE}/-/ml/models")
 """
 
 if __name__ == "__main__":
-    benchmark_code = BENCHMARK_CODE_TEMPLATE
+    # Standard 1.0 sshd strips non-allowlisted and *TOKEN* vars from SSH sessions,
+    # so pass GitLab settings directly over SSH stdin instead of container env.
+    gitlab_preamble = "\n".join([
+        f"GITLAB_TOKEN = {json.dumps(os.environ.get('GITLAB_TOKEN', ''))}",
+        f"GITLAB_PROJECT_ID = {json.dumps(os.environ.get('GITLAB_PROJECT_ID', ''))}",
+        f"GITLAB_HOST = {json.dumps(os.environ.get('GITLAB_HOST') or 'gitlab.com')}",
+        f"GITLAB_NAMESPACE = {json.dumps(os.environ.get('GITLAB_NAMESPACE', ''))}",
+    ]) + "\n"
+    benchmark_code = gitlab_preamble + BENCHMARK_CODE_TEMPLATE
     run_persistent_workload(
         benchmark_code,
         "workload-4",
         Path(__file__).parent / "job-gpu-workload-4.json",
-        extra_env={
-            "GITLAB_TOKEN":      os.environ.get("GITLAB_TOKEN", ""),
-            "GITLAB_PROJECT_ID": os.environ.get("GITLAB_PROJECT_ID", ""),
-            "GITLAB_HOST":       os.environ.get("GITLAB_HOST", "gitlab.com"),
-            "GITLAB_NAMESPACE":  os.environ.get("GITLAB_NAMESPACE", ""),
-        },
     )
