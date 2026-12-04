@@ -181,10 +181,16 @@ def upload_checkpoint(ssh: list[str], token: str, project_id: str) -> None:
         subprocess.run(ssh + ["cat /tmp/gpt_benchmark.pt"], stdout=checkpoint, check=True)
 
         def request(method, url, *, bearer=False, **kwargs):
-            headers = {"Authorization": f"Bearer {token}"} if bearer else {"PRIVATE-TOKEN": token}
-            if method == "PUT":
-                headers["Content-Type"] = "application/octet-stream"
-            response = gitlab.request(method, url, headers=headers, allow_redirects=False, timeout=300, **kwargs)
+            def authenticate(prepared):
+                if bearer:
+                    prepared.headers["Authorization"] = f"Bearer {token}"
+                else:
+                    prepared.headers["PRIVATE-TOKEN"] = token
+                return prepared
+
+            headers = {"Content-Type": "application/octet-stream"} if method == "PUT" else {}
+            response = gitlab.request(method, url, auth=authenticate, headers=headers,
+                                      allow_redirects=False, timeout=300, **kwargs)
             if 300 <= response.status_code < 400:
                 raise RuntimeError(f"Unexpected GitLab redirect from {url}")
             return response

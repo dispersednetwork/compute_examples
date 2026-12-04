@@ -20,7 +20,7 @@ to that user. Inputs, outputs, and user workflows live in `${XDG_DATA_HOME}/comf
 The SQLite database lives in `${XDG_STATE_HOME}/comfyui/comfyui.db` (default directory `/home/dispersed/.local/state/comfyui/`).
 Bundled models appear as links under the writable data directory. Bundled custom nodes run from a writable copy. On an image upgrade, ComfyUI activates the new bundle as a unit. User-installed nodes and runtime-created files in retained nodes carry forward; the image wins filename conflicts. Workflows stay in their own directory.
 
-Previous node trees remain under `${XDG_DATA_HOME}/comfyui/.node-bundles/` for recovery. The first upgrade from an unversioned image saves the old `custom_nodes/` as `before-versioning/`. For a bundled node with the same name, restore any needed local state from that backup.
+You can mount `custom_nodes/` directly. User-installed nodes and their links stay in place. Previous bundles remain under `custom_nodes/.node-bundles.disabled/release-*/` for recovery. When an image first claims an existing node name, its original entry moves to that release's `replaced/` directory. Backups from older images remain under `${XDG_DATA_HOME}/comfyui/.node-bundles/`.
 
 For prebuilt recipes, see [`dispersednetwork/comfyui`](https://hub.docker.com/r/dispersednetwork/comfyui)
 and [`dispersednetwork/comfyui-cuda13.0`](https://hub.docker.com/r/dispersednetwork/comfyui-cuda13.0).

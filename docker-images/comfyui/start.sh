@@ -10,6 +10,14 @@ COMFY_STATE="${XDG_STATE_HOME}/comfyui"
 mkdir -p "${workflows}" "${XDG_CACHE_HOME}/comfyui" "${COMFY_STATE}"
 # Link bundled weights into the writable base directory without duplicating them;
 # activate the bundled nodes and copy starter workflows so they remain writable.
+models="${data_dir}/models"
+mkdir -p "${models}"
+while IFS= read -r -d '' link; do
+    # cp -rs makes an absolute link to the same relative path in the image.
+    if [[ "$(readlink "${link}")" == "/opt/comfyui/models/${link#"${models}"/}" ]]; then
+        rm -f -- "${link}"
+    fi
+done < <(find -H "${models}" -type l -xtype l -lname '/opt/comfyui/models/*' -print0)
 cp -rs --update=none /opt/comfyui/models "${data_dir}/"
 python3 /opt/comfyui/sync_nodes.py "${data_dir}"
 if [[ -d /opt/comfyui/starter_workflows ]]; then

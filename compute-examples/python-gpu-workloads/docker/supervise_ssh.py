@@ -5,6 +5,22 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import time
+
+
+def stop_workload(workload, signum):
+    deadline = time.monotonic() + 5
+    try:
+        os.killpg(workload.pid, signum)
+        # The shell can exit before its descendants finish their cleanup.
+        while time.monotonic() < deadline:
+            workload.poll()
+            os.killpg(workload.pid, 0)
+            time.sleep(0.1)
+        os.killpg(workload.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    workload.wait()
 
 
 def main(script):
@@ -17,19 +33,22 @@ def main(script):
     except (OSError, ValueError):
         return "Requested sshd did not start"
 
-    workload = subprocess.Popen(["bash", script, "--supervised"], start_new_session=True)
+    watched = {signal.SIGCHLD, signal.SIGTERM, signal.SIGINT}
+    original_mask = signal.pthread_sigmask(signal.SIG_BLOCK, watched)
+    # Block before spawning so a fast exit or stop cannot race the first wait.
+    # Only the single-threaded supervisor uses sigwait; restore the child's mask.
+    workload = subprocess.Popen(["bash", script, "--supervised"], start_new_session=True,
+                                preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_SETMASK, original_mask))
     while True:
-        pid, status = os.wait()
-        if pid == sshd:
-            try:
-                os.killpg(workload.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            workload.wait()
+        if os.waitpid(sshd, os.WNOHANG)[0]:
+            stop_workload(workload, signal.SIGTERM)
             return "sshd exited; stopping the persistent workload"
-        if pid == workload.pid:
-            workload.returncode = os.waitstatus_to_exitcode(status)
+        if workload.poll() is not None:
             return workload.returncode or "Persistent workload exited unexpectedly"
+        signum = signal.sigwait(watched)
+        if signum in (signal.SIGTERM, signal.SIGINT):
+            stop_workload(workload, signum)
+            return 0
 
 
 if __name__ == "__main__":

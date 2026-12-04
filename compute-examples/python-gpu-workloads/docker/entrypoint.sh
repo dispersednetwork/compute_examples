@@ -4,6 +4,9 @@ set -euo pipefail
 if [[ -n "${SSH_PUBKEY:-}" && "${1:-}" != --supervised ]]; then
     exec python3 "$(dirname "$0")/supervise_ssh.py" "$0"
 fi
+# An init script may handle cancellation and return success. Do not mark ready
+# or enter the idle loop after the supervisor has signalled the process group.
+trap 'exit 0' TERM INT
 
 if [[ -n "${S3_BUCKET:-}" ]]; then
     S3_MOUNT_PATH="${S3_MOUNT_PATH:-${XDG_DATA_HOME:-${HOME}/.local/share}/s3}"
