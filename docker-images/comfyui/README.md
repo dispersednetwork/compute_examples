@@ -1,26 +1,18 @@
-# Compute ComfyUI
+# ComfyUI with bundled assets
 
-This recipe extends `dispersednetwork/basic-auth:v1` with ComfyUI and PyTorch
-for CUDA 12.8. Caddy serves HTTPS on port **8888**. Pass `CONTAINER_ACCESS_TOKEN`
-at runtime. Use `Authorization: Bearer <token>` for API calls, or sign in with
-HTTP Basic authentication (username `dispersed`, password = token).
-ComfyUI listens on `127.0.0.1:8188` inside the container. SSH uses port 22 and `SSH_PUBKEY`.
+`dispersednetwork/comfyui:latest` includes ComfyUI, PyTorch with CUDA,
+ComfyUI-Manager, and the Dispersed model downloader custom node.
+For CUDA 13.0 drivers, use `dispersednetwork/comfyui-cuda13.0:latest` in the `FROM` line.
 
-To bundle assets, add them to these optional build-context directories before building:
+Add any of these assets before building:
 
-| Directory | Use |
-|-----------|-----|
-| `models/` | Store weights in ComfyUI category folders, such as `models/checkpoints/`. |
-| `extensions/` | Add custom nodes. Install any node-specific Python dependencies into `/opt/comfyui/venv` at build time. |
-| `workflows/` | Seed `user/default/workflows/` on startup. Existing workflows are preserved. |
+| Directory | How ComfyUI uses it |
+|-----------|---------------------|
+| `models/` | Put weights in category folders such as `models/checkpoints/`. The inherited `extra_model_paths.yaml` discovers `/opt/comfyui/models/` in place; startup never copies the weights. |
+| `custom_nodes/` | On first start, the image seeds `/opt/comfyui/custom_nodes/` into `$XDG_DATA_HOME/comfyui/custom_nodes/`. For nodes with Python dependencies, enable the optional install in the Dockerfile. |
+| `workflows/` | On first start, the image seeds `/opt/comfyui/user/default/workflows/` into `$XDG_DATA_HOME/comfyui/user/default/workflows/`. |
 
-The app runs as `dispersed` (UID/GID `10000:10000`). `/opt/comfyui` is read-only
-to that user. Inputs, outputs, and user workflows live in `${XDG_DATA_HOME}/comfyui`
-(default `/home/dispersed/.local/share/comfyui`); temporary files use `${XDG_CACHE_HOME}/comfyui`.
-The SQLite database lives in `${XDG_STATE_HOME}/comfyui/comfyui.db` (default directory `/home/dispersed/.local/state/comfyui/`).
-Bundled models appear as links under the writable data directory. Bundled custom nodes run from a writable copy. On an image upgrade, ComfyUI activates the new bundle as a unit. User-installed nodes and runtime-created files in retained nodes carry forward; the image wins filename conflicts. Workflows stay in their own directory.
-
-You can mount `custom_nodes/` directly. User-installed nodes and their links stay in place. Previous bundles remain under `custom_nodes/.node-bundles.disabled/release-*/` for recovery. When an image first claims an existing node name, its original entry moves to that release's `replaced/` directory. Backups from older images remain under `${XDG_DATA_HOME}/comfyui/.node-bundles/`.
-
-For prebuilt recipes, see [`dispersednetwork/comfyui`](https://hub.docker.com/r/dispersednetwork/comfyui)
-and [`dispersednetwork/comfyui-cuda13.0`](https://hub.docker.com/r/dispersednetwork/comfyui-cuda13.0).
+Run `docker build --platform linux/amd64 -t compute-comfyui .` from this directory.
+Caddy serves HTTPS on port `8888`; pass `CONTAINER_ACCESS_TOKEN` at startup.
+Use it as a Bearer token or as the Basic password for `dispersed`.
+For key-only SSH on port `22`, supply your public key in `SSH_PUBKEY`.

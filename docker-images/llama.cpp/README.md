@@ -1,17 +1,16 @@
-# llama.cpp examples
+# llama.cpp LLM API
 
-All four variants inherit Dispersed Recipe Standard 1.0 from `dispersednetwork/llama-cpp:latest`.
-SSH listens on port 22 for user `dispersed` (UID/GID `10000:10000`) when you pass `SSH_PUBKEY`.
-Caddy serves the llama.cpp API over HTTPS on port 8888. Pass `CONTAINER_ACCESS_TOKEN`
-at runtime and use it as a Bearer token or as the Basic password for `dispersed`.
+Choose how to supply the GGUF weights:
 
-`base` and `basic_auth` use the inherited launcher. Set `LLAMA_ARG_HF_REPO`
-(for example, `ggml-org/Qwen3-1.7B-GGUF:Q4_K_M`) alongside `CONTAINER_ACCESS_TOKEN`.
-`preload` and `access_code` serve bundled `.gguf` files without a Hugging Face repository.
+* **Download on first start:** Run `dispersednetwork/llama-cpp:latest` directly.
+  Set `LLAMA_ARG_HF_REPO` to a model and quantization, for example
+  `ggml-org/Qwen3-1.7B-GGUF:Q4_K_M`. No custom build is needed.
+* **Bundle weights for cold starts:** Place a model `.gguf` in `models/` or one
+  immediate subdirectory, alongside any required companion files. Run
+  `docker build --platform linux/amd64 -t compute-llama .` from this directory.
+  The server reads `/opt/llama-cpp/models` without a startup download or `LLAMA_ARG_HF_REPO`.
 
-| Variant | Use |
-|---------|-----|
-| [`base`](base/README.md) | Start from the official server with built-in SSH and token authentication. |
-| [`basic_auth`](basic_auth/README.md) | Use the base server's built-in Basic authentication; no separate proxy configuration. |
-| [`preload`](preload/README.md) | Bake GGUF models into the image under `/opt/llama-cpp/models`. |
-| [`access_code`](access_code/README.md) | Same bundled-model image as `preload`; authenticate with the token Dispersed supplies for the run. |
+Both options serve HTTPS through Caddy on port `8888`. Set `CONTAINER_ACCESS_TOKEN`
+at runtime. Send `Authorization: Bearer <token>` or use HTTP Basic authentication
+with username `dispersed` and the token as password. For optional SSH on port `22`,
+supply your public key in `SSH_PUBKEY` and connect as `dispersed`.

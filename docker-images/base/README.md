@@ -3,6 +3,7 @@
 `dispersednetwork/base:v1` provides rootless SSH on port 22. The `dispersed`
 user (UID/GID `10000:10000`) has home directory `/home/dispersed` and no `sudo`.
 Pass your SSH **public** key in `SSH_PUBKEY` at container startup.
+The Dockerfile shows how to install `jq` from the base image's recorded Ubuntu snapshot.
 
 To test locally, run these commands from this directory:
 
