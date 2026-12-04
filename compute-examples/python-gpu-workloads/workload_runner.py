@@ -62,8 +62,8 @@ def run_persistent_workload(
     stop_on_exit = not args.no_stop
 
     if not job_file.exists():                die(f"Job file not found: {job_file}")
-    if not os.environ.get("ZER_PUBLIC_KEY"): die("ZER_PUBLIC_KEY is not set")
-    if not os.environ.get("ZER_SECRET_KEY"): die("ZER_SECRET_KEY is not set")
+    if not os.environ.get("DISPERSED_PUBLIC_KEY"): die("DISPERSED_PUBLIC_KEY is not set")
+    if not os.environ.get("DISPERSED_SECRET_KEY"): die("DISPERSED_SECRET_KEY is not set")
     if not Path(private_key).exists():       die(f"Private key not found: {private_key}")
 
     log(f"Creating job from {job_file} …")

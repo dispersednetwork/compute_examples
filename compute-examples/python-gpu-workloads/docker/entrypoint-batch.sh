@@ -2,4 +2,4 @@
 set -euo pipefail
 
 echo "Running GPU benchmark …"
-python3 /app/benchmark.py
+python3 /opt/gpu-workloads/benchmark.py

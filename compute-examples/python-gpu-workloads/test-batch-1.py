@@ -6,7 +6,7 @@ the batch Docker image. This script just submits the job and polls for completio
 If S3_BUCKET is set, the benchmark uploads results to s3://<bucket>/batch-results/.
 
 Required env vars:
-  ZER_PUBLIC_KEY, ZER_SECRET_KEY
+  DISPERSED_PUBLIC_KEY, DISPERSED_SECRET_KEY
 
 Optional env vars forwarded to the job:
   S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION
@@ -49,8 +49,8 @@ def main() -> None:
                         help="Seconds to wait for completion (default: 7200)")
     args = parser.parse_args()
 
-    if not os.environ.get("ZER_PUBLIC_KEY"): die("ZER_PUBLIC_KEY is not set")
-    if not os.environ.get("ZER_SECRET_KEY"): die("ZER_SECRET_KEY is not set")
+    if not os.environ.get("DISPERSED_PUBLIC_KEY"): die("DISPERSED_PUBLIC_KEY is not set")
+    if not os.environ.get("DISPERSED_SECRET_KEY"): die("DISPERSED_SECRET_KEY is not set")
 
     job_file = Path(args.job_file)
     if not job_file.exists():

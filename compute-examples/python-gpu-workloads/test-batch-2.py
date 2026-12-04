@@ -7,7 +7,7 @@ runs it, then fetches and prints the results when the job completes.
 AWS S3 is mandatory — both script delivery and results collection go through S3.
 
 Required env vars:
-  ZER_PUBLIC_KEY, ZER_SECRET_KEY
+  DISPERSED_PUBLIC_KEY, DISPERSED_SECRET_KEY
   S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
 
 Usage:
@@ -35,8 +35,8 @@ DEFAULT_TIMEOUT = 7200
 TERMINAL_STATES = {"COMPLETED", "FAILED", "CANCELLED"}
 
 REQUIRED_ENV = [
-    "ZER_PUBLIC_KEY",
-    "ZER_SECRET_KEY",
+    "DISPERSED_PUBLIC_KEY",
+    "DISPERSED_SECRET_KEY",
     "S3_BUCKET",
     "AWS_ACCESS_KEY_ID",
     "AWS_SECRET_ACCESS_KEY",

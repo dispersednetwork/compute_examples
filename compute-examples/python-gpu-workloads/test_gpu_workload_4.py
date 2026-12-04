@@ -6,8 +6,8 @@ then saves the checkpoint and uploads it to the GitLab Model Registry.
 
 Required env vars:
   GITLAB_TOKEN      -- Personal Access Token with api scope (write:packages, write:model_registry)
-  ZER_PUBLIC_KEY    -- Dispersed API public key
-  ZER_SECRET_KEY    -- Dispersed API secret key
+  DISPERSED_PUBLIC_KEY -- Dispersed API public key
+  DISPERSED_SECRET_KEY -- Dispersed API secret key
 
 Usage:
     python3 test_gpu_workload_4.py [--job-file PATH] [--no-stop] [--private-key PATH]
