@@ -16,6 +16,7 @@ RUN python3 -m venv venv \
 COPY --chown=root:root --exclude=.gitkeep models/ /opt/comfyui/models/
 COPY --chown=root:root --exclude=.gitkeep extensions/ /opt/comfyui/custom_nodes/
 COPY --chown=root:root --exclude=.gitkeep workflows/ /opt/comfyui/starter_workflows/
+RUN chmod -R a+rX,go-w /opt/comfyui/models /opt/comfyui/custom_nodes /opt/comfyui/starter_workflows
 COPY --chown=root:root --chmod=0755 start.sh /opt/comfyui/start.sh
 
 USER dispersed
