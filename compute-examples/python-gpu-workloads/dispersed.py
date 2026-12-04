@@ -346,6 +346,8 @@ def ssh_cmd(host: str, port: int, key: str) -> list[str]:
         "ssh",
         "-o", "StrictHostKeyChecking=no",
         "-o", "ConnectTimeout=10",
+        "-o", "ServerAliveInterval=30",
+        "-o", "ServerAliveCountMax=3",
         "-o", "BatchMode=yes",
         "-i", key,
         "-p", str(port),

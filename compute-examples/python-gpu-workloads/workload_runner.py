@@ -181,6 +181,8 @@ def run_persistent_workload(
         subprocess.run(ssh + [wait_ready], check=True, timeout=args.setup_timeout)
     except subprocess.TimeoutExpired:
         die("Container setup timed out. Check the job logs and persistent image version.")
+    except subprocess.CalledProcessError:
+        die("Container setup failed or SSH disconnected. Check the job logs.")
 
     gpu_name = ssh_capture(
         ssh_host, ssh_port, private_key,

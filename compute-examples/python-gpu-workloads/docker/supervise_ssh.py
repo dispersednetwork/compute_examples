@@ -30,7 +30,7 @@ def main(script):
         sshd = int((Path(os.environ["XDG_RUNTIME_DIR"]) / "sshd.pid").read_text())
         if sshd <= 0 or os.waitpid(sshd, os.WNOHANG)[0]:
             return "Requested sshd is not running"
-    except (OSError, ValueError):
+    except (KeyError, OSError, ValueError):
         return "Requested sshd did not start"
 
     watched = {signal.SIGCHLD, signal.SIGTERM, signal.SIGINT}

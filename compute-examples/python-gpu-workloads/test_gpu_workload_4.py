@@ -5,12 +5,15 @@ Trains a GPT-style transformer on synthetic data for 500 steps,
 then saves the checkpoint and uploads it to the GitLab Model Registry.
 
 Required env vars:
-  GITLAB_TOKEN      -- Personal Access Token with api scope (write:packages, write:model_registry)
   DISPERSED_PUBLIC_KEY -- Dispersed API public key
   DISPERSED_SECRET_KEY -- Dispersed API secret key
 
+Optional env vars (for GitLab Model Registry upload):
+  GITLAB_TOKEN      -- Personal Access Token with api scope (write:packages, write:model_registry)
+  GITLAB_PROJECT_ID -- Numeric GitLab project ID (required when GITLAB_TOKEN is set)
+
 Usage:
-    python3 test_gpu_workload_4.py [--job-file PATH] [--no-stop] [--private-key PATH]
+    python3 test_gpu_workload_4.py [--job-file PATH] [--no-stop] [--private-key PATH] [--setup-timeout SECONDS]
 """
 
 import json
@@ -202,7 +205,15 @@ def upload_checkpoint(ssh: list[str], token: str, project_id: str) -> None:
         upload(package)
         print(f"Package uploaded: {package}")
         registered = request("POST", f"{mlflow}/registered-models/create", json={"name": name})
-        if not (registered.status_code == 400 and registered.json().get("error_code") == "RESOURCE_ALREADY_EXISTS"):
+        try:
+            registered_body = registered.json()
+        except ValueError:
+            registered_body = None
+        if not (
+            registered.status_code == 400
+            and isinstance(registered_body, dict)
+            and registered_body.get("error_code") == "RESOURCE_ALREADY_EXISTS"
+        ):
             registered.raise_for_status()
         tags["package"] = package
         created = request("POST", f"{mlflow}/model-versions/create", json={
