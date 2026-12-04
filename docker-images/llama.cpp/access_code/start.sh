@@ -11,6 +11,18 @@ if [[ ! -d "${LLAMA_ARG_MODELS_DIR}" ]] ||
     exit 1
 fi
 
+if [[ -n "${LLAMA_API_KEY:-}" || -n "${LLAMA_ARG_API_KEY_FILE:-}" ]]; then
+    echo "LLAMA_API_KEY and LLAMA_ARG_API_KEY_FILE are not supported behind Caddy; use CONTAINER_ACCESS_TOKEN instead." >&2
+    exit 1
+fi
+
+mapfile -t blocked_vars < <(
+    printf '%s\n' LLAMA_ARG_HOST LLAMA_ARG_PORT LLAMA_ARG_REUSE_PORT LLAMA_ARG_API_PREFIX
+    compgen -v LLAMA_ARG_CONNECT || true
+    compgen -v LLAMA_ARG_SSL_ || true
+)
+unset "${blocked_vars[@]}"
+
 env -u CONTAINER_ACCESS_TOKEN /app/llama-server --host 127.0.0.1 --port 8080 \
     --models-dir "${LLAMA_ARG_MODELS_DIR}" &
 app_pid=$!
@@ -21,7 +33,10 @@ shutdown=0
 trap 'shutdown=1; kill -TERM "${caddy_pid}" "${app_pid}" 2>/dev/null || true' TERM INT
 status=0
 wait -n "${app_pid}" "${caddy_pid}" || status=$?
-if (( shutdown == 0 && status == 0 )); then
+trap '' TERM INT
+if (( shutdown == 1 )); then
+    status=0
+elif (( status == 0 )); then
     status=1
 fi
 
@@ -30,7 +45,7 @@ for ((i = 0; i < 50; i++)); do
     if ! kill -0 "${app_pid}" 2>/dev/null && ! kill -0 "${caddy_pid}" 2>/dev/null; then
         break
     fi
-    sleep 0.1
+    sleep 0.1 || true
 done
 kill -KILL "${caddy_pid}" "${app_pid}" 2>/dev/null || true
 wait "${app_pid}" || true

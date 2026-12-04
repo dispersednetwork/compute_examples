@@ -8,8 +8,10 @@ data_dir="${XDG_DATA_HOME}/comfyui"
 workflows="${data_dir}/user/default/workflows"
 COMFY_STATE="${XDG_STATE_HOME}/comfyui"
 mkdir -p "${workflows}" "${XDG_CACHE_HOME}/comfyui" "${COMFY_STATE}"
-# Link bundled files into the writable base directory without duplicating weights.
-cp -rs --update=none /opt/comfyui/models /opt/comfyui/custom_nodes "${data_dir}/"
+# Link bundled weights into the writable base directory without duplicating them;
+# copy custom nodes and starter workflows so they remain writable.
+cp -rs --update=none /opt/comfyui/models "${data_dir}/"
+cp -r --update=none /opt/comfyui/custom_nodes "${data_dir}/"
 if [[ -d /opt/comfyui/starter_workflows ]]; then
     cp -r --update=none /opt/comfyui/starter_workflows/. "${workflows}/"
 fi
@@ -26,7 +28,10 @@ shutdown=0
 trap 'shutdown=1; kill -TERM "${caddy_pid}" "${app_pid}" 2>/dev/null || true' TERM INT
 status=0
 wait -n "${app_pid}" "${caddy_pid}" || status=$?
-if (( shutdown == 0 && status == 0 )); then
+trap '' TERM INT
+if (( shutdown == 1 )); then
+    status=0
+elif (( status == 0 )); then
     status=1
 fi
 
@@ -35,7 +40,7 @@ for ((i = 0; i < 50; i++)); do
     if ! kill -0 "${app_pid}" 2>/dev/null && ! kill -0 "${caddy_pid}" 2>/dev/null; then
         break
     fi
-    sleep 0.1
+    sleep 0.1 || true
 done
 kill -KILL "${caddy_pid}" "${app_pid}" 2>/dev/null || true
 wait "${app_pid}" || true

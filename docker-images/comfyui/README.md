@@ -18,7 +18,7 @@ The app runs as `dispersed` (UID/GID `10000:10000`). `/opt/comfyui` is read-only
 to that user. Inputs, outputs, and user workflows live in `${XDG_DATA_HOME}/comfyui`
 (default `/home/dispersed/.local/share/comfyui`); temporary files use `${XDG_CACHE_HOME}/comfyui`.
 The SQLite database lives in `${XDG_STATE_HOME}/comfyui/comfyui.db` (default directory `/home/dispersed/.local/state/comfyui/`).
-Bundled models and custom nodes appear as links under the writable data directory.
+Bundled models appear as links under the writable data directory; bundled custom nodes are copied so nodes can write local state.
 
 For prebuilt recipes, see [`dispersednetwork/comfyui`](https://hub.docker.com/r/dispersednetwork/comfyui)
 and [`dispersednetwork/comfyui-cuda13.0`](https://hub.docker.com/r/dispersednetwork/comfyui-cuda13.0).
