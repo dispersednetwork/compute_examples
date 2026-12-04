@@ -1,4 +1,5 @@
 models/*
 custom_nodes/*
+extensions/*
 workflows/*
 !*/.gitkeep

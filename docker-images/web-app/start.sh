@@ -4,15 +4,25 @@ set -eu
 source /usr/local/lib/dispersed-http-auth.sh
 generate_caddyfile 127.0.0.1:8000 || exit 1
 
+app_pid=""
+caddy_pid=""
+shutdown=0
+request_shutdown() {
+    shutdown=1
+    if [[ -n "$caddy_pid" ]]; then kill -TERM "$caddy_pid" 2>/dev/null || true; fi
+    if [[ -n "$app_pid" ]]; then kill -TERM "$app_pid" 2>/dev/null || true; fi
+}
+trap request_shutdown TERM INT
+
 env -u CONTAINER_ACCESS_TOKEN python3 /opt/web-app/server.py &
 app_pid=$!
 caddy run --config "${DISPERSED_CADDYFILE}" --adapter caddyfile &
 caddy_pid=$!
 
-shutdown=0
-trap 'shutdown=1; kill -TERM "${caddy_pid}" "${app_pid}" 2>/dev/null || true' TERM INT
 status=0
-wait -n "${app_pid}" "${caddy_pid}" || status=$?
+if (( shutdown == 0 )); then
+    wait -n "${app_pid}" "${caddy_pid}" || status=$?
+fi
 trap '' TERM INT
 if (( shutdown == 1 )); then
     status=0
