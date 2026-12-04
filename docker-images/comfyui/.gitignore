@@ -2,3 +2,4 @@
 models/*
 workflows/*
 extensions/*
+!*/.gitkeep

@@ -1,8 +1,13 @@
-# Llama.cpp examples
+# llama.cpp examples
 
-| Image | Description | README |
-|-------|-------------|--------|
-| `base` | Llama.cpp image adapted for Dispersed (`SSH_PUBKEY` passthrough) | [README](base/README.md) |
-| `basic_auth` | The same as base but with basic auth and an nginx proxy (`SSH_PUBKEY` passthrough) | [README](basic_auth/README.md) |
-| `preload` | The same as basic_auth but with provision for preloading models into the image (`SSH_PUBKEY` passthrough) | [README](preload/README.md) |
-| `access_code` | The same as preload but gets a container access code from Dispersed to do basic auth (`SSH_PUBKEY` passthrough) | [README](access_code/README.md) |
+All four variants inherit Dispersed Recipe Standard 1.0 from `dispersednetwork/llama-cpp:latest`.
+SSH listens on port 22 for user `dispersed` (UID/GID `10000:10000`) when you pass `SSH_PUBKEY`.
+Caddy serves the llama.cpp API over HTTPS on port 8888. Pass `CONTAINER_ACCESS_TOKEN`
+at runtime and use it as a Bearer token or as the Basic password for `dispersed`.
+
+| Variant | Use |
+|---------|-----|
+| [`base`](base/README.md) | Start from the official server with built-in SSH and token authentication. |
+| [`basic_auth`](basic_auth/README.md) | Use the base server's built-in Basic authentication; no separate proxy configuration. |
+| [`preload`](preload/README.md) | Bake GGUF models into the image under `/opt/llama-cpp/models`. |
+| [`access_code`](access_code/README.md) | Same bundled-model image as `preload`; authenticate with the token Dispersed supplies for the run. |

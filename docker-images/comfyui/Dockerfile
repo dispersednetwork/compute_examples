@@ -1,36 +1,26 @@
-FROM debian:bookworm
-RUN DEBIAN_FRONTEND=noninteractive apt-get update && apt-get install -y bash sudo git pip python3 openssh-server jq ffmpeg python3-opencv nginx
-RUN DEBIAN_FRONTEND=noninteractive  apt autoremove -y &&  rm -rf /var/cache/apt/archives /var/lib/apt/lists
+# syntax=docker/dockerfile:1.19
+FROM dispersednetwork/basic-auth:v1
 
-RUN mkdir -p /var/run/sshd && chown root:root /var/run/sshd && chmod 0755 /var/run/sshd
-# delete ssh host keys so they can be generated at runtime
-RUN rm -v /etc/ssh/ssh_host_*
+USER root
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        git python3 python3-pip python3-venv ffmpeg libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && find / -xdev -type f -perm /6000 -exec chmod u-s,g-s {} +
 
-RUN mkdir -p /opt/dispersedworker/
-WORKDIR /opt/dispersedworker/
+RUN git clone --depth 1 https://github.com/Comfy-Org/ComfyUI.git /opt/comfyui
+WORKDIR /opt/comfyui
+RUN python3 -m venv venv \
+    && venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu128 torch torchvision torchaudio \
+    && venv/bin/pip install --no-cache-dir -r requirements.txt
 
-RUN groupadd -r duser; useradd -r -g duser -d /opt/dispersedworker duser -s /bin/bash; chown -R duser:duser /opt/dispersedworker; cd /opt/dispersedworker
-COPY --chown=root:root --chmod=700 10-sshd /etc/sudoers.d/10-ssh
-RUN touch /etc/nginx/htpasswd && chown root:duser /etc/nginx/htpasswd && chmod 775 /etc/nginx/htpasswd
+COPY --chown=root:root --exclude=.gitkeep models/ /opt/comfyui/models/
+COPY --chown=root:root --exclude=.gitkeep extensions/ /opt/comfyui/custom_nodes/
+COPY --chown=root:root --exclude=.gitkeep workflows/ /opt/comfyui/starter_workflows/
+COPY --chown=root:root --chmod=0755 start.sh /opt/comfyui/start.sh
 
-USER duser
-
-# Pull repo
-RUN cd /opt/dispersedworker && git clone --depth 1 https://github.com/comfyanonymous/ComfyUI.git
-WORKDIR /opt/dispersedworker/ComfyUI
-# copy models and extensions
-COPY --chown=duser:duser models/ /opt/dispersedworker/ComfyUI/models/
-COPY --chown=duser:duser extensions/ /opt/dispersedworker/ComfyUI/custom_nodes/
-RUN mkdir -p /opt/dispersedworker/ComfyUI/user/default/workflows/
-COPY --chown=duser:duser workflows/ /opt/dispersedworker/ComfyUI/user/default/workflows/
-
-RUN python3 -m pip config set global.break-system-packages true && pip install torch torchvision torchaudio --extra-index-url https://download.pytorch.org/whl/cu128 && pip install -r ./requirements.txt && pip install gitpython typing-extensions toml uv chardet lark diffusers ftfy sageattention numpy==1.26.4 accelerate gguf onnx onnxruntime imageio-ffmpeg pyloudnorm color-matcher requirements-parser && pip cache purge
-
-COPY --chown=root:root --chmod=755 entrypoint.sh /opt/dispersedworker/entrypoint.sh
-COPY --chown=root:duser --chmod=775 nginx.conf /etc/nginx/nginx.conf
-# Exposing port 5000
-EXPOSE 5000/tcp
-EXPOSE 22/tcp
-
-# Launch at startup
-CMD [ "/opt/dispersedworker/entrypoint.sh" ]
+USER dispersed
+WORKDIR /home/dispersed
+EXPOSE 8888 22
+HEALTHCHECK --interval=10s --timeout=6s --start-period=60s CMD ["bash", "-c", ". /usr/local/lib/dispersed-http-auth.sh && http_auth_healthcheck"]
+CMD ["/opt/comfyui/start.sh"]
+LABEL com.dispersed.recipe-standard="1.0"

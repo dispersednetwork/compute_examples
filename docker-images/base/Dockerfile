@@ -1,19 +1,10 @@
-FROM ubuntu:22.04
-EXPOSE 22
-RUN DEBIAN_FRONTEND=noninteractive apt update && apt install -y openssh-server sudo
-RUN DEBIAN_FRONTEND=noninteractive apt autoremove -y &&  rm -rf /var/cache/apt/archives /var/lib/apt/lists
+FROM dispersednetwork/base:v1
 
-RUN mkdir /var/run/sshd
-COPY --chown=root:root --chmod=700 10-sshd /etc/sudoers.d/10-ssh
+# To add packages at build time, uncomment this example:
+# USER root
+# RUN apt-get update && apt-get install -y --no-install-recommends jq \
+#     && rm -rf /var/lib/apt/lists/* \
+#     && find / -xdev -type f -perm /6000 -exec chmod u-s,g-s {} +
+# USER dispersed
 
-RUN mkdir -p /opt/dispersedworker/
-WORKDIR /opt/dispersedworker/
-RUN groupadd -r duser; useradd -r -g duser -d /opt/dispersedworker/ duser -s /bin/bash; chown -R duser:duser /opt/dispersedworker/; cd /opt/dispersedworker/
-
-# delete ssh host keys so they can be generated at runtime
-RUN rm -v /etc/ssh/ssh_host_*
-
-COPY --chown=root:root --chmod=755 entrypoint.sh /opt/dispersedworker/entrypoint.sh
-USER duser
-
-ENTRYPOINT ["/opt/dispersedworker/entrypoint.sh"]
+LABEL com.dispersed.recipe-standard="1.0"
