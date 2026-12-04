@@ -393,10 +393,11 @@ python3 test_gpu_workload_4.py
 python test_gpu_workload_4.py
 ```
 
-Requires 13+ GB VRAM and `GITLAB_TOKEN` to be set. Trains a small GPT-style transformer on synthetic data for 500 steps, then:
-- Saves a model checkpoint (~200 MB)
-- Uploads it to the GitLab Package Registry
-- Registers it in the GitLab Model Registry (MLflow-compatible)
+Requires 13+ GB VRAM. Trains a small GPT-style transformer on synthetic data for 500 steps and saves a checkpoint on the node. With `GITLAB_TOKEN` and `GITLAB_PROJECT_ID` set locally, the client:
+- Fetches the checkpoint over SSH into a temporary file. Allow enough local disk space for the checkpoint.
+- Uploads it to the GitLab Package Registry and registers the model and its artifact in the Model Registry.
+
+The GitLab token stays on the client. Without it, the training benchmark still runs.
 
 Results are viewable at `https://gitlab.com/<GITLAB_NAMESPACE>/-/ml/models`.
 
@@ -455,6 +456,7 @@ What happens:
 |------|-------------|
 | `--job-file PATH` | Use a custom job JSON file instead of the default |
 | `--private-key PATH` | Path to SSH private key (default: `dispersed-key`) |
+| `--setup-timeout SECONDS` | Wait for persistent image setup after SSH connects (default: `1800`) |
 | `--no-stop` | Keep the job running after the benchmark finishes |
 
 ---
@@ -482,10 +484,10 @@ The upload uses `boto3` (pre-installed in the image via `requirements.txt`). If 
 
 ## Optional — S3 data sync at startup
 
-If `S3_BUCKET` is set, the container startup script also syncs that bucket to a local directory (`${XDG_DATA_HOME}/s3`, default `/home/dispersed/.local/share/s3`) when it starts, using `aws s3 sync`. This makes your datasets or model weights available on the node before your workload runs.
+For persistent workloads, set `S3_SYNC_BUCKET` in `.env` to sync a dataset before benchmarking. The runner passes it to the container as `S3_BUCKET`, along with the sync options and configured AWS credentials (including `AWS_SESSION_TOKEN` for temporary credentials). Use credentials scoped to the dataset. Setting only `S3_BUCKET` locally enables results upload without sending those credentials to the node.
 
 ```bash
-S3_BUCKET=my-dataset-bucket
+S3_SYNC_BUCKET=my-dataset-bucket
 S3_MOUNT_PATH=/home/dispersed/.local/share/s3  # local destination inside the container
 S3_SYNC_OPTS='--exclude *.tmp'                 # optional extra flags (whitespace-separated, no inner quotes)
 AWS_ACCESS_KEY_ID=AKIA...
@@ -503,7 +505,7 @@ Run arbitrary setup commands inside the container before your workload starts �
 INIT_SCRIPT="pip install transformers && huggingface-cli download gpt2"
 ```
 
-The script runs as `dispersed` after the S3 sync during container startup.
+The runner passes `INIT_SCRIPT` from `.env` to the persistent job. It runs as `dispersed` after dataset sync. If either step fails, startup fails. Rebuild the persistent image before using the readiness check with these options.
 
 ---
 
@@ -555,7 +557,8 @@ Extends `dispersednetwork/pytorch-pytorch:2.7.1-cuda12.8-cudnn9-runtime` (CUDA 1
 Runs as `dispersed` after the base entrypoint configures XDG directories and starts rootless `sshd` (when `SSH_PUBKEY` is set):
 1. If `S3_BUCKET` is set → runs `aws s3 sync s3://<S3_BUCKET> <S3_MOUNT_PATH>` (default `${XDG_DATA_HOME}/s3`)
 2. If `INIT_SCRIPT` is set → runs it with `bash -c`
-3. Idles until stopped (keeping the persistent container and `sshd` alive)
+3. Writes `gpu-workload-ready` in `XDG_RUNTIME_DIR` after setup succeeds. The runner waits for this marker before starting the benchmark.
+4. Exits with an error if requested `sshd` stops; otherwise idles until stopped.
 
 ### `docker/Dockerfile.batch`
 

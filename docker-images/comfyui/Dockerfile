@@ -15,6 +15,9 @@ RUN python3 -m venv venv \
 
 COPY --chown=root:root --chmod=a+rX,go-w --exclude=.gitkeep models/ /opt/comfyui/models/
 COPY --chown=root:root --chmod=a+rX,go-w --exclude=.gitkeep extensions/ /opt/comfyui/custom_nodes/
+RUN bash -o pipefail -c 'tar --sort=name --mtime=@0 --owner=0 --group=0 -cf - -C custom_nodes . \
+    | sha256sum | cut -d" " -f1 > node-bundle.version'
+COPY --chown=root:root --chmod=0644 sync_nodes.py /opt/comfyui/sync_nodes.py
 COPY --chown=root:root --chmod=a+rX,go-w --exclude=.gitkeep workflows/ /opt/comfyui/starter_workflows/
 COPY --chown=root:root --chmod=0755 start.sh /opt/comfyui/start.sh
 

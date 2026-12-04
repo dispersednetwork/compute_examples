@@ -9,9 +9,9 @@ workflows="${data_dir}/user/default/workflows"
 COMFY_STATE="${XDG_STATE_HOME}/comfyui"
 mkdir -p "${workflows}" "${XDG_CACHE_HOME}/comfyui" "${COMFY_STATE}"
 # Link bundled weights into the writable base directory without duplicating them;
-# copy custom nodes and starter workflows so they remain writable.
+# activate the bundled nodes and copy starter workflows so they remain writable.
 cp -rs --update=none /opt/comfyui/models "${data_dir}/"
-cp -r --update=none /opt/comfyui/custom_nodes "${data_dir}/"
+python3 /opt/comfyui/sync_nodes.py "${data_dir}"
 if [[ -d /opt/comfyui/starter_workflows ]]; then
     cp -r --update=none /opt/comfyui/starter_workflows/. "${workflows}/"
 fi

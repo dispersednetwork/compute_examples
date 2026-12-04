@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
     && rm -f /tmp/requirements.txt
 
 COPY --chown=root:root --chmod=0755 entrypoint.sh /opt/gpu-workloads/entrypoint.sh
+COPY --chown=root:root --chmod=0644 supervise_ssh.py /opt/gpu-workloads/supervise_ssh.py
 
 USER dispersed
 WORKDIR /home/dispersed

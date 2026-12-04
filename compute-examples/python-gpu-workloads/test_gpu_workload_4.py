@@ -15,21 +15,20 @@ Usage:
 
 import json
 import os
+import re
+import subprocess
+import tempfile
+import time
 from pathlib import Path
+
+import requests
+
 from workload_runner import run_persistent_workload
 
 BENCHMARK_CODE_TEMPLATE = """\
-import torch, time, sys, math, os, json, tempfile
-import urllib.request, urllib.error
+import torch, time, sys, os, json
 import torch.nn as nn
 import torch.nn.functional as F
-
-GITLAB_TOKEN      = globals().get("GITLAB_TOKEN") or os.environ.get("GITLAB_TOKEN", "")
-GITLAB_PROJECT_ID = globals().get("GITLAB_PROJECT_ID") or os.environ.get("GITLAB_PROJECT_ID", "")
-GITLAB_HOST       = globals().get("GITLAB_HOST") or os.environ.get("GITLAB_HOST") or "gitlab.com"
-GITLAB_NAMESPACE  = globals().get("GITLAB_NAMESPACE") or os.environ.get("GITLAB_NAMESPACE", "")
-GITLAB_API        = f"https://{GITLAB_HOST}/api/v4"
-MODEL_NAME        = "gpt-benchmark"
 
 print("=" * 64)
 print("GPU Training Benchmark -- Small GPT-style Transformer")
@@ -160,116 +159,69 @@ torch.save({
 }, ckpt_path)
 ckpt_size_mb = os.path.getsize(ckpt_path) / 1024**2
 print(f"  Saved to: {ckpt_path}  ({ckpt_size_mb:.1f} MB)")
-
-if not GITLAB_TOKEN:
-    print("WARN: GITLAB_TOKEN not set -- skipping upload", file=sys.stderr)
-    sys.exit(0)
-
-import time as _t
-version_str = GPU_NAME.replace(" ", "-").replace("/", "-") + "-" + str(int(_t.time()))
-pkg_version = version_str
-
-headers_json = {"PRIVATE-TOKEN": GITLAB_TOKEN, "Content-Type": "application/json"}
-headers_raw  = {"PRIVATE-TOKEN": GITLAB_TOKEN, "Content-Type": "application/octet-stream"}
-
-def gl_request(url, method="GET", data=None, headers=None):
-    req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
-    try:
-        resp = urllib.request.urlopen(req)
-        return json.loads(resp.read()), resp.status
-    except urllib.error.HTTPError as e:
-        body = e.read().decode()
-        return json.loads(body) if body else {}, e.code
-
-print()
-print(f"Uploading checkpoint to GitLab packages (version: {pkg_version}) ...")
-pkg_url = (f"{GITLAB_API}/projects/{GITLAB_PROJECT_ID}/packages/generic"
-           f"/{MODEL_NAME}/{pkg_version}/model.pt")
-with open(ckpt_path, "rb") as f:
-    ckpt_bytes = f.read()
-req = urllib.request.Request(pkg_url, data=ckpt_bytes, method="PUT", headers=headers_raw)
-try:
-    urllib.request.urlopen(req)
-    print(f"  Package uploaded: {pkg_url}")
-except urllib.error.HTTPError as e:
-    print(f"  ERROR uploading package: {e.code} {e.read().decode()}", file=sys.stderr)
-    sys.exit(1)
-
-print("Registering model in GitLab Model Registry ...")
-mlflow_base    = f"{GITLAB_API}/projects/{GITLAB_PROJECT_ID}/ml/mlflow/api/2.0/mlflow"
-create_mod_url = f"{mlflow_base}/registered-models/create"
-body = json.dumps({"name": MODEL_NAME}).encode()
-result, status = gl_request(create_mod_url, method="POST", data=body, headers=headers_json)
-
-if status == 200:
-    print(f"  Created registered model '{MODEL_NAME}'")
-elif status == 400 and result.get("error_code") == "RESOURCE_ALREADY_EXISTS":
-    print(f"  Model '{MODEL_NAME}' already exists -- proceeding to version creation.")
-else:
-    print(f"  WARN: Unexpected response {status} from Model Registry: {result}", file=sys.stderr)
-
-print(f"  Creating model version '{version_str}' ...")
-create_ver_url = f"{mlflow_base}/model-versions/create"
-version_body = json.dumps({
-    "name":    MODEL_NAME,
-    "version": version_str,
-    "tags": [
-        {"key": "gpu",     "value": GPU_NAME},
-        {"key": "params",  "value": f"{n_params/1e6:.1f}M"},
-        {"key": "tok_s",   "value": f"{avg_tps:,.0f}"},
-        {"key": "loss",    "value": f"{final_loss:.4f}"},
-        {"key": "package", "value": pkg_url},
-    ],
-}).encode()
-ver_result, ver_status = gl_request(create_ver_url, method="POST", data=version_body, headers=headers_json)
-
-if ver_status == 200:
-    mv = ver_result.get("model_version", {})
-    print(f"  Model version registered: {mv.get('name')} v{mv.get('version')} (status: {mv.get('status')})")
-else:
-    print(f"  WARN: version creation returned {ver_status}: {ver_result}", file=sys.stderr)
-
-if ver_status == 200:
-    mv = ver_result.get("model_version", {})
-    internal_id = mv.get("version")   # e.g. "42"
-    if internal_id:
-        print(f"  Uploading checkpoint as model artifact (version id={internal_id}) ...")
-        art_url = (
-            f"{GITLAB_API}/projects/{GITLAB_PROJECT_ID}"
-            f"/packages/ml_models/{internal_id}/files/model.pt"
-        )
-        with open(ckpt_path, "rb") as f:
-            ckpt_bytes_art = f.read()
-        art_req = urllib.request.Request(
-            art_url, data=ckpt_bytes_art, method="PUT",
-            headers={"Authorization": f"Bearer {GITLAB_TOKEN}", "Content-Type": "application/octet-stream"}
-        )
-        try:
-            urllib.request.urlopen(art_req)
-            print(f"  Artifact uploaded: model.pt")
-        except urllib.error.HTTPError as e:
-            print(f"  WARN: artifact upload returned {e.code}: {e.read().decode()}", file=sys.stderr)
-    else:
-        print("  WARN: could not determine version id -- skipping artifact upload", file=sys.stderr)
-
-print()
-print("Upload complete. Checkpoint available at:")
-print(f"  {pkg_url}")
-print(f"  Model registry: https://gitlab.com/{GITLAB_NAMESPACE}/-/ml/models")
+with open("/tmp/gpt_benchmark.json", "w") as summary:
+    json.dump({"gpu": GPU_NAME, "params": f"{n_params/1e6:.1f}M",
+               "tok_s": f"{avg_tps:,.0f}", "loss": f"{final_loss:.4f}"}, summary)
 """
 
+
+def upload_checkpoint(ssh: list[str], token: str, project_id: str) -> None:
+    host = os.environ.get("GITLAB_HOST") or "gitlab.com"
+    project = f"https://{host}/api/v4/projects/{project_id}"
+    mlflow = f"{project}/ml/mlflow/api/2.0/mlflow"
+    name = "gpt-benchmark"
+    tags = json.loads(subprocess.check_output(ssh + ["cat /tmp/gpt_benchmark.json"]))
+    gpu = re.sub(r"[^A-Za-z0-9_-]", "-", tags["gpu"])
+    version = f"{gpu}-{int(time.time())}"
+    package = f"{project}/packages/generic/{name}/{version}/model.pt"
+
+    # Transfer opaque bytes; never deserialize a remote PyTorch checkpoint on the client.
+    with tempfile.TemporaryFile() as checkpoint, requests.Session() as gitlab:
+        print("Fetching checkpoint over SSH …", flush=True)
+        subprocess.run(ssh + ["cat /tmp/gpt_benchmark.pt"], stdout=checkpoint, check=True)
+
+        def request(method, url, *, bearer=False, **kwargs):
+            headers = {"Authorization": f"Bearer {token}"} if bearer else {"PRIVATE-TOKEN": token}
+            if method == "PUT":
+                headers["Content-Type"] = "application/octet-stream"
+            response = gitlab.request(method, url, headers=headers, allow_redirects=False, timeout=300, **kwargs)
+            if 300 <= response.status_code < 400:
+                raise RuntimeError(f"Unexpected GitLab redirect from {url}")
+            return response
+
+        def upload(url, *, bearer=False):
+            checkpoint.seek(0)
+            request("PUT", url, data=checkpoint, bearer=bearer).raise_for_status()
+
+        upload(package)
+        print(f"Package uploaded: {package}")
+        registered = request("POST", f"{mlflow}/registered-models/create", json={"name": name})
+        if not (registered.status_code == 400 and registered.json().get("error_code") == "RESOURCE_ALREADY_EXISTS"):
+            registered.raise_for_status()
+        tags["package"] = package
+        created = request("POST", f"{mlflow}/model-versions/create", json={
+            "name": name,
+            "tags": [{"key": key, "value": tags[key]} for key in ("gpu", "params", "tok_s", "loss", "package")],
+        })
+        created.raise_for_status()
+        model_id = created.json()["model_version"]["version"]
+        upload(f"{project}/packages/ml_models/{model_id}/files/model.pt", bearer=True)
+        print(f"Uploaded model artifact for {name} version {model_id}.")
+        if os.environ.get("GITLAB_NAMESPACE"):
+            print(f"Model registry: https://{host}/{os.environ['GITLAB_NAMESPACE']}/-/ml/models")
+
+
 if __name__ == "__main__":
-    # Standard 1.0 sshd strips non-allowlisted and *TOKEN* vars from SSH sessions,
-    # so pass GitLab settings directly over SSH stdin instead of container env.
-    gitlab_preamble = "\n".join([
-        f"GITLAB_TOKEN = {json.dumps(os.environ.get('GITLAB_TOKEN', ''))}",
-        f"GITLAB_PROJECT_ID = {json.dumps(os.environ.get('GITLAB_PROJECT_ID', ''))}",
-        f"GITLAB_HOST = {json.dumps(os.environ.get('GITLAB_HOST') or 'gitlab.com')}",
-        f"GITLAB_NAMESPACE = {json.dumps(os.environ.get('GITLAB_NAMESPACE', ''))}",
-    ]) + "\n"
-    benchmark_code = gitlab_preamble + BENCHMARK_CODE_TEMPLATE
-    run_persistent_workload(
-        benchmark_code,
+    token = os.environ.get("GITLAB_TOKEN")
+    project_id = os.environ.get("GITLAB_PROJECT_ID", "")
+    if token and not project_id.isdecimal():
+        raise SystemExit("Set GITLAB_PROJECT_ID to the numeric GitLab project ID.")
+    ssh = run_persistent_workload(
+        BENCHMARK_CODE_TEMPLATE,
         "workload-4",
         Path(__file__).parent / "job-gpu-workload-4.json",
     )
+    if token:
+        upload_checkpoint(ssh, token, project_id)
+    else:
+        print("GITLAB_TOKEN not set; skipping checkpoint upload.")

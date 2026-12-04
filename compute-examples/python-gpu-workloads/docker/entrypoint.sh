@@ -1,6 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 
+if [[ -n "${SSH_PUBKEY:-}" && "${1:-}" != --supervised ]]; then
+    exec python3 "$(dirname "$0")/supervise_ssh.py" "$0"
+fi
+
 if [[ -n "${S3_BUCKET:-}" ]]; then
     S3_MOUNT_PATH="${S3_MOUNT_PATH:-${XDG_DATA_HOME:-${HOME}/.local/share}/s3}"
     mkdir -p "${S3_MOUNT_PATH}"
@@ -10,9 +14,7 @@ if [[ -n "${S3_BUCKET:-}" ]]; then
     AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-}" \
     AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-}" \
     AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}" \
-    aws s3 sync "s3://${S3_BUCKET}" "${S3_MOUNT_PATH}" ${s3_opts[@]+"${s3_opts[@]}"} \
-        && echo "  S3 sync OK" \
-        || echo "  WARNING: S3 sync failed — continuing without it" >&2
+    aws s3 sync "s3://${S3_BUCKET}" "${S3_MOUNT_PATH}" "${s3_opts[@]}"
 fi
 
 if [[ -n "${INIT_SCRIPT:-}" ]]; then
@@ -21,5 +23,6 @@ if [[ -n "${INIT_SCRIPT:-}" ]]; then
     bash -c "${INIT_SCRIPT}"
 fi
 
+touch "${XDG_RUNTIME_DIR}/gpu-workload-ready"
 echo "Container ready as $(id -un) (uid $(id -u))."
 exec sleep infinity

@@ -1,6 +1,6 @@
 # llama.cpp with bundled models
 
-Place at least one `.gguf` file in `models/` before building. The Dockerfile copies the files into
+Place a model `.gguf` in `models/` or one immediate subdirectory before building. Projection and draft-model companions do not count on their own. The Dockerfile copies the files into
 `/opt/llama-cpp/models` as `root:root` and sets `LLAMA_ARG_MODELS_DIR` to that path.
 The server runs as `dispersed` and serves the bundled models without `LLAMA_ARG_HF_REPO`.
 

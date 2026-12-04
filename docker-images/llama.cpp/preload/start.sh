@@ -6,8 +6,9 @@ generate_caddyfile 127.0.0.1:8080 || exit 1
 
 : "${LLAMA_ARG_MODELS_DIR:=/opt/llama-cpp/models}"
 if [[ ! -d "${LLAMA_ARG_MODELS_DIR}" ]] ||
-    [[ -z "$(find -L "${LLAMA_ARG_MODELS_DIR}" -type f -name '*.gguf' -print -quit)" ]]; then
-    echo "Expected at least one .gguf file in ${LLAMA_ARG_MODELS_DIR}. Add models before building." >&2
+    [[ -z "$(find -L "${LLAMA_ARG_MODELS_DIR}" -maxdepth 2 -type f -name '*.gguf' \
+        ! -name '*mmproj*' ! -name 'mtp-*' ! -name 'dspark-*' ! -name 'dflash-*' -print -quit)" ]]; then
+    echo "Expected a model GGUF (not just companion files) in ${LLAMA_ARG_MODELS_DIR} or an immediate subdirectory." >&2
     exit 1
 fi
 
